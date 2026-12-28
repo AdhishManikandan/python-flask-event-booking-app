@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}QR Ticket - {{ booking.booking_ref }}{% endblock %}
+
+{% block content %}
+<div class="mb-3 no-print">
+    <a href="{{ url_for('my_bookings') }}" class="text-decoration-none">&larr; Back to My Bookings</a>
+</div>
+
+<div class="card shadow-sm qr-ticket-card">
+    <div class="card-body p-4 text-center">
+        <div class="mb-2">
+            {% if booking.status == 'checked_in' %}
+                <span class="badge bg-success fs-6">Checked In</span>
+            {% else %}
+                <span class="badge bg-primary fs-6">Valid &mdash; Ready for Check-in</span>
+            {% endif %}
+        </div>
+
+        <h1 class="h4 mt-2 mb-1">{{ booking.event_title }}</h1>
+        <p class="text-muted small mb-3">
+            {{ booking.event_date.strftime('%d %b %Y, %I:%M %p') }} &bull; {{ booking.venue }}
+        </p>
+
+        <div class="my-3">
+            <img src="{{ url_for('static', filename=qr_rel_path) }}"
+                 alt="QR Code for {{ booking.booking_ref }}"
+                 class="qr-image img-thumbnail p-2 bg-white">
+        </div>
+
+        <div class="mb-3">
+            <div class="small text-muted">Booking Reference</div>
+            <div class="booking-ref-badge fw-bold">{{ booking.booking_ref }}</div>
+        </div>
+
+        <ul class="list-group list-group-flush text-start mb-3">
+            <li class="list-group-item d-flex justify-content-between px-0">
+                <span class="text-muted">Attendee</span>
+                <span class="fw-semibold">{{ booking.user_name }}</span>
+            </li>
+            <li class="list-group-item d-flex justify-content-between px-0">
+                <span class="text-muted">Tickets Included</span>
+                <span class="fw-semibold">{{ booking.quantity }}</span>
+            </li>
+            <li class="list-group-item d-flex justify-content-between px-0">
+                <span class="text-muted">Total Amount</span>
+                <span class="fw-semibold">{{ booking.total_amount | currency_fmt }}</span>
+            </li>
+            <li class="list-group-item d-flex justify-content-between px-0">
+                <span class="text-muted">Booked On</span>
+                <span>{{ booking.created_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+            </li>
+            {% if booking.checked_in_at %}
+                <li class="list-group-item d-flex justify-content-between px-0">
+                    <span class="text-muted">Checked In At</span>
+                    <span class="text-success fw-semibold">{{ booking.checked_in_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+                </li>
+            {% endif %}
+        </ul>
+
+        <p class="small text-muted mb-3">
+            One QR code represents this entire booking. All {{ booking.quantity }} ticket(s) will be checked in together.
+        </p>
+
+        <div class="d-flex justify-content-center gap-2 no-print">
+            <button type="button" class="btn btn-outline-dark" onclick="window.print()">Print Ticket</button>
+            <a href="{{ url_for('index') }}" class="btn btn-primary">Browse More Events</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

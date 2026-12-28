@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}{{ event.title }}{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+    <a href="{{ url_for('index') }}" class="text-decoration-none">&larr; Back to Events</a>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+                    <h1 class="h3 mb-0">{{ event.title }}</h1>
+                    {% if is_past %}
+                        <span class="badge bg-secondary fs-6">Event Ended</span>
+                    {% elif event.available_tickets == 0 %}
+                        <span class="badge bg-danger fs-6">Sold Out</span>
+                    {% else %}
+                        <span class="badge bg-success fs-6">Booking Open</span>
+                    {% endif %}
+                </div>
+
+                <ul class="list-group list-group-flush mb-4">
+                    <li class="list-group-item px-0">
+                        <strong>Date &amp; Time:</strong> {{ event.event_date.strftime('%d %b %Y, %I:%M %p') }}
+                    </li>
+                    <li class="list-group-item px-0">
+                        <strong>Venue:</strong> {{ event.venue }}
+                    </li>
+                    <li class="list-group-item px-0">
+                        <strong>Ticket Price:</strong> {{ event.price | currency_fmt }}
+                    </li>
+                    <li class="list-group-item px-0">
+                        <strong>Availability:</strong>
+                        {{ event.available_tickets }} of {{ event.total_capacity }} tickets remaining
+                    </li>
+                </ul>
+
+                <h2 class="h6 text-uppercase text-muted">About This Event</h2>
+                <p class="mb-0" style="white-space: pre-line;">{{ event.description or 'No additional description provided.' }}</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4">
+                <h2 class="h5 mb-3">Book Tickets</h2>
+
+                {% if is_past %}
+                    <div class="alert alert-secondary mb-0">
+                        <strong>Event Ended.</strong> Ticket booking is closed for this event.
+                    </div>
+                {% elif event.available_tickets == 0 %}
+                    <div class="alert alert-danger mb-0">
+                        <strong>Sold Out.</strong> No tickets are currently available.
+                    </div>
+                {% elif not session.get('user_id') %}
+                    <p class="text-muted">Please log in to book tickets for this event.</p>
+                    <div class="d-grid gap-2">
+                        <a href="{{ url_for('login', next=url_for('event_detail', event_id=event.event_id)) }}" class="btn btn-primary">
+                            Login to Book
+                        </a>
+                        <a href="{{ url_for('register') }}" class="btn btn-outline-secondary">
+                            Create an Account
+                        </a>
+                    </div>
+                {% else %}
+                    <form method="post" action="{{ url_for('book_event', event_id=event.event_id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                        <div class="mb-3">
+                            <label for="quantity" class="form-label">Number of Tickets</label>
+                            <select name="quantity" id="quantity" class="form-select" required>
+                                {% for n in range(1, max_bookable + 1) %}
+                                    <option value="{{ n }}">{{ n }} ticket{% if n > 1 %}s{% endif %}</option>
+                                {% endfor %}
+                            </select>
+                            <div class="form-text">
+                                Maximum {{ max_tickets }} tickets per booking. One QR code covers the entire booking.
+                            </div>
+                        </div>
+
+                        <div class="bg-light rounded p-3 mb-3">
+                            <div class="d-flex justify-content-between small text-muted">
+                                <span>Price per ticket</span>
+                                <span>{{ event.price | currency_fmt }}</span>
+                            </div>
+                            <div class="d-flex justify-content-between fw-bold mt-1">
+                                <span>Estimated Total</span>
+                                <span id="estimated-total">{{ event.price | currency_fmt }}</span>
+                            </div>
+                            <div class="small text-muted mt-1">No online payment required for this demo.</div>
+                        </div>
+
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-primary btn-lg">Confirm Booking</button>
+                        </div>
+                    </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% if not is_past and event.available_tickets > 0 and session.get('user_id') %}
+<script>
+    (function () {
+        const qtySelect = document.getElementById("quantity");
+        const totalEl = document.getElementById("estimated-total");
+        const unitPrice = {{ event.price | float }};
+        const currency = "{{ currency }}";
+
+        if (!qtySelect || !totalEl) return;
+
+        qtySelect.addEventListener("change", function () {
+            const total = unitPrice * parseInt(qtySelect.value, 10);
+            totalEl.textContent = total === 0
+                ? "Free"
+                : currency + total.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        });
+    })();
+</script>
+{% endif %}
+{% endblock %}

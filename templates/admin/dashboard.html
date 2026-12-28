@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 mb-1">Admin Dashboard</h1>
+        <p class="text-muted mb-0">Overview of events, ticket bookings, and entrance check-ins.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('admin_event_new') }}" class="btn btn-primary">+ Add Event</a>
+        <a href="{{ url_for('admin_scan') }}" class="btn btn-warning fw-semibold">Scan QR Code</a>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-lg-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="small text-muted">Total Events</div>
+                <div class="fs-3 fw-bold">{{ stats.total_events }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="small text-muted">Total Bookings</div>
+                <div class="fs-3 fw-bold">{{ stats.total_bookings }}</div>
+                <div class="small text-muted">{{ stats.total_tickets }} ticket(s)</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="small text-muted">Checked In</div>
+                <div class="fs-3 fw-bold text-success">{{ stats.checked_in_bookings }}</div>
+                <div class="small text-muted">{{ stats.checked_in_tickets }} ticket(s) admitted</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="small text-muted">Booking Value</div>
+                <div class="fs-3 fw-bold">{{ stats.total_amount | currency_fmt }}</div>
+                <div class="small text-muted">No online payment</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <h2 class="h6 mb-0">Recent Bookings</h2>
+        <a href="{{ url_for('admin_bookings') }}" class="btn btn-outline-primary btn-sm">View All</a>
+    </div>
+    {% if recent_bookings %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Booking Ref</th>
+                        <th>Attendee</th>
+                        <th>Event</th>
+                        <th class="text-center">Tickets</th>
+                        <th>Total</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for b in recent_bookings %}
+                        <tr>
+                            <td><span class="booking-ref-badge">{{ b.booking_ref }}</span></td>
+                            <td>{{ b.user_name }}</td>
+                            <td>{{ b.event_title }}</td>
+                            <td class="text-center">{{ b.quantity }}</td>
+                            <td>{{ b.total_amount | currency_fmt }}</td>
+                            <td>
+                                {% if b.status == 'checked_in' %}
+                                    <span class="badge bg-success">Checked In</span>
+                                {% else %}
+                                    <span class="badge bg-primary">Booked</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="card-body text-muted">No bookings yet.</div>
+    {% endif %}
+</div>
+{% endblock %}

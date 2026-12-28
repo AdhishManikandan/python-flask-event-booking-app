@@ -1,0 +1,17 @@
+# Local secrets and environment variables
+.env
+
+# Python virtual environment and cache files
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+
+# Generated QR code ticket images
+static/qr_codes/*.png
+!static/qr_codes/.gitkeep
+
+# IDE / OS files
+.vscode/
+.idea/
+.DS_Store

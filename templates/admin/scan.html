@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}QR Check-in Scanner{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h1 class="h3 mb-1">QR Check-in Scanner</h1>
+        <p class="text-muted mb-0">Scan a booking QR code at the event entrance. Each booking is checked in once.</p>
+    </div>
+    <a href="{{ url_for('admin_bookings') }}" class="btn btn-outline-primary">View All Bookings</a>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body p-4 text-center">
+                <div id="qr-reader" class="bg-dark mb-3"></div>
+                <p id="scanner-status" class="small text-muted mb-3">Click "Start Camera" to begin scanning.</p>
+
+                <div class="d-flex justify-content-center flex-wrap gap-2">
+                    <button type="button" id="start-scan-btn" class="btn btn-primary">Start Camera</button>
+                    <button type="button" id="stop-scan-btn" class="btn btn-outline-danger d-none">Stop Camera</button>
+                    <button type="button" id="scan-next-btn" class="btn btn-success d-none">Scan Next Ticket</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div id="scan-result" class="mb-4 d-none"></div>
+
+        <div class="card border-0 shadow-sm">
+            <div class="card-body p-4">
+                <h2 class="h6 mb-2">Manual Reference Entry</h2>
+                <p class="small text-muted mb-3">
+                    Backup option if the camera is unavailable or permission is denied.
+                </p>
+                <form id="manual-verify-form">
+                    <div class="mb-3">
+                        <label for="manual-ref-input" class="form-label small">Booking Reference</label>
+                        <input type="text"
+                               id="manual-ref-input"
+                               class="form-control booking-ref-badge text-uppercase"
+                               placeholder="EVT-A1B2C3D4"
+                               autocomplete="off"
+                               required>
+                    </div>
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-warning fw-semibold">Verify &amp; Check In</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="{{ url_for('static', filename='js/scanner.js') }}"></script>
+{% endblock %}
