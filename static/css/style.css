@@ -1,7 +1,7 @@
 /* Minimal custom styles layered cleanly on top of Bootstrap 5 */
 
 body {
-    background-color: #f8f9fa;
+    background-color: var(--bs-tertiary-bg);
     min-height: 100vh;
     display: flex;
     flex-direction: column;
@@ -9,6 +9,58 @@ body {
 
 main {
     flex: 1;
+}
+
+/* Navbar theme switch and user/logout distinction */
+.theme-switch-wrapper {
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.theme-switch-wrapper .form-check {
+    min-height: auto;
+    padding-left: 2.5em;
+    display: flex;
+    align-items: center;
+}
+
+.theme-switch-input {
+    cursor: pointer;
+    margin-top: 0;
+    float: none;
+    width: 2.2em !important;
+    height: 1.15em;
+    background-color: #6c757d;
+    border-color: rgba(255, 255, 255, 0.25);
+}
+
+.theme-switch-input:checked {
+    background-color: #0d6efd;
+    border-color: #0d6efd;
+}
+
+[data-bs-theme="light"] .theme-icon-sun,
+[data-bs-theme="dark"] .theme-icon-moon {
+    color: #ffc107;
+}
+
+.navbar-user-chip {
+    background-color: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 999px;
+    padding: 0.22rem 0.65rem 0.22rem 0.3rem;
+}
+
+.user-avatar {
+    width: 1.55rem;
+    height: 1.55rem;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #fff;
+    background-color: #0d6efd;
 }
 
 .event-card {
@@ -20,10 +72,18 @@ main {
     box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.08);
 }
 
+[data-bs-theme="dark"] .event-card:hover {
+    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.35);
+}
+
 .qr-ticket-card {
     max-width: 540px;
     margin: 0 auto;
-    border: 2px dashed #dee2e6;
+    border: 2px dashed var(--bs-border-color);
+}
+
+.table thead th {
+    background-color: var(--bs-tertiary-bg);
 }
 
 .qr-image {
@@ -56,10 +116,18 @@ main {
 
     body {
         background-color: #fff;
+        color: #000;
     }
 
     .qr-ticket-card {
+        background-color: #fff !important;
+        color: #000 !important;
         border: 1px solid #000;
         box-shadow: none !important;
+    }
+
+    .qr-ticket-card .list-group-item {
+        background-color: #fff !important;
+        color: #000 !important;
     }
 }
