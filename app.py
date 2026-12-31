@@ -1041,16 +1041,79 @@ def admin_bookings():
 @app.route("/admin/scan")
 @admin_required
 def admin_scan():
-    """Render browser-based QR scanner page."""
-    return render_template("admin/scan.html")
+    """Render general browser-based QR scanner page (all events)."""
+    return render_template("admin/scan.html", event=None, event_stats=None)
+
+
+@app.route("/admin/events/<int:event_id>/scan")
+@admin_required
+def admin_event_scan(event_id):
+    """Render browser-based QR scanner scoped to a single event."""
+    conn = get_db_connection()
+    cursor = None
+    try:
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute(
+            """
+            SELECT event_id, title, event_date, venue, total_capacity, available_tickets
+            FROM events
+            WHERE event_id = %s
+            """,
+            (event_id,),
+        )
+        event = cursor.fetchone()
+        if not event:
+            abort(404)
+
+        cursor.execute(
+            """
+            SELECT
+                COUNT(*) AS total_bookings,
+                COALESCE(SUM(quantity), 0) AS total_tickets,
+                COALESCE(SUM(CASE WHEN status = 'checked_in' THEN 1 ELSE 0 END), 0) AS checked_in_bookings,
+                COALESCE(SUM(CASE WHEN status = 'checked_in' THEN quantity ELSE 0 END), 0) AS checked_in_tickets
+            FROM bookings
+            WHERE event_id = %s
+            """,
+            (event_id,),
+        )
+        event_stats = cursor.fetchone()
+    finally:
+        if cursor is not None:
+            cursor.close()
+        conn.close()
+
+    return render_template("admin/scan.html", event=event, event_stats=event_stats)
 
 
 @app.route("/admin/verify-qr", methods=["POST"])
 @admin_required
 def admin_verify_qr():
-    """Validate a scanned booking reference and atomically mark it checked in."""
+    """Validate a scanned booking reference and atomically mark it checked in.
+
+    If event_id is supplied (per-event check-in page), tickets belonging to
+    other events are rejected without updating their status.
+    """
     payload = request.get_json(silent=True) or {}
     booking_ref = str(payload.get("booking_ref", "")).strip().upper()
+    raw_event_id = payload.get("event_id")
+
+    event_id = None
+    if raw_event_id is not None and str(raw_event_id).strip() != "":
+        try:
+            event_id = int(raw_event_id)
+            if event_id <= 0:
+                raise ValueError
+        except (TypeError, ValueError):
+            return (
+                jsonify(
+                    {
+                        "result": "invalid",
+                        "message": "Invalid event ID.",
+                    }
+                ),
+                400,
+            )
 
     if not is_valid_booking_ref(booking_ref):
         return (
@@ -1069,25 +1132,61 @@ def admin_verify_qr():
         cursor = conn.cursor(dictionary=True)
 
         # Atomic conditional update prevents duplicate check-ins even under concurrent scans
-        cursor.execute(
-            """
-            UPDATE bookings
-            SET status = 'checked_in',
-                checked_in_at = NOW(),
-                checked_in_by = %s
-            WHERE booking_ref = %s AND status = 'booked'
-            """,
-            (session["user_id"], booking_ref),
-        )
+        if event_id is not None:
+            cursor.execute(
+                """
+                UPDATE bookings
+                SET status = 'checked_in',
+                    checked_in_at = NOW(),
+                    checked_in_by = %s
+                WHERE booking_ref = %s AND event_id = %s AND status = 'booked'
+                """,
+                (session["user_id"], booking_ref, event_id),
+            )
+        else:
+            cursor.execute(
+                """
+                UPDATE bookings
+                SET status = 'checked_in',
+                    checked_in_at = NOW(),
+                    checked_in_by = %s
+                WHERE booking_ref = %s AND status = 'booked'
+                """,
+                (session["user_id"], booking_ref),
+            )
 
         if cursor.rowcount == 1:
             conn.commit()
             booking = fetch_booking_details_by_ref(cursor, booking_ref)
+
+            event_stats = None
+            if event_id is not None:
+                cursor.execute(
+                    """
+                    SELECT
+                        COUNT(*) AS total_bookings,
+                        COALESCE(SUM(quantity), 0) AS total_tickets,
+                        COALESCE(SUM(CASE WHEN status = 'checked_in' THEN 1 ELSE 0 END), 0) AS checked_in_bookings,
+                        COALESCE(SUM(CASE WHEN status = 'checked_in' THEN quantity ELSE 0 END), 0) AS checked_in_tickets
+                    FROM bookings
+                    WHERE event_id = %s
+                    """,
+                    (event_id,),
+                )
+                row = cursor.fetchone()
+                event_stats = {
+                    "total_bookings": int(row["total_bookings"]),
+                    "total_tickets": int(row["total_tickets"]),
+                    "checked_in_bookings": int(row["checked_in_bookings"]),
+                    "checked_in_tickets": int(row["checked_in_tickets"]),
+                }
+
             return (
                 jsonify(
                     {
                         "result": "success",
                         "message": f"Check-in successful! Admit {booking['quantity']} ticket(s).",
+                        "event_stats": event_stats,
                         "booking": {
                             "booking_ref": booking["booking_ref"],
                             "user_name": booking["user_name"],
@@ -1103,7 +1202,7 @@ def admin_verify_qr():
                 200,
             )
 
-        # Nothing updated: either booking does not exist or it was already checked in
+        # Nothing updated: missing booking, wrong event, or already checked in
         conn.rollback()
         existing = fetch_booking_details_by_ref(cursor, booking_ref)
         if not existing:
@@ -1115,6 +1214,27 @@ def admin_verify_qr():
                     }
                 ),
                 404,
+            )
+
+        if event_id is not None and existing["event_id"] != event_id:
+            return (
+                jsonify(
+                    {
+                        "result": "wrong_event",
+                        "message": f"Wrong event! This booking is for '{existing['event_title']}', not the selected event.",
+                        "booking": {
+                            "booking_ref": existing["booking_ref"],
+                            "user_name": existing["user_name"],
+                            "event_title": existing["event_title"],
+                            "quantity": existing["quantity"],
+                            "status": existing["status"],
+                            "checked_in_at": existing["checked_in_at"].strftime("%d %b %Y, %I:%M %p")
+                            if existing["checked_in_at"]
+                            else None,
+                        },
+                    }
+                ),
+                400,
             )
 
         checked_in_str = (

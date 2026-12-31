@@ -1,14 +1,69 @@
 {% extends "base.html" %}
-{% block title %}QR Check-in Scanner{% endblock %}
+{% block title %}{% if event %}Check In - {{ event.title }}{% else %}QR Check-in Scanner{% endif %}{% endblock %}
 
 {% block content %}
+<div id="scanner-config" data-event-id="{{ event.event_id if event else '' }}" class="d-none"></div>
+
+{% if event %}
+    <div class="mb-3">
+        <a href="{{ url_for('admin_events') }}" class="text-decoration-none">&larr; Back to Manage Events</a>
+    </div>
+{% endif %}
+
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <div>
-        <h1 class="h3 mb-1">QR Check-in Scanner</h1>
-        <p class="text-muted mb-0">Scan a booking QR code at the event entrance. Each booking is checked in once.</p>
+        {% if event %}
+            <h1 class="h3 mb-1">Check In: {{ event.title }}</h1>
+            <p class="text-muted mb-0">
+                {{ event.event_date.strftime('%d %b %Y, %I:%M %p') }} &bull; {{ event.venue }}
+                <span class="badge bg-info-subtle text-info-emphasis ms-2">Event-Specific Mode</span>
+            </p>
+        {% else %}
+            <h1 class="h3 mb-1">QR Check-in Scanner</h1>
+            <p class="text-muted mb-0">Scan a booking QR code at the event entrance. Each booking is checked in once.</p>
+        {% endif %}
     </div>
-    <a href="{{ url_for('admin_bookings') }}" class="btn btn-outline-primary">View All Bookings</a>
+    <div class="d-flex flex-wrap gap-2">
+        {% if event %}
+            <a href="{{ url_for('admin_bookings', event_id=event.event_id) }}" class="btn btn-outline-primary">
+                Event Bookings
+            </a>
+            <a href="{{ url_for('admin_scan') }}" class="btn btn-outline-secondary">
+                All Events Scanner
+            </a>
+        {% else %}
+            <a href="{{ url_for('admin_events') }}" class="btn btn-outline-secondary">Select Event</a>
+            <a href="{{ url_for('admin_bookings') }}" class="btn btn-outline-primary">View All Bookings</a>
+        {% endif %}
+    </div>
 </div>
+
+{% if event and event_stats %}
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body py-3 d-flex justify-content-between align-items-center">
+                    <span class="small text-muted">Bookings Checked In</span>
+                    <span class="fw-bold fs-5">
+                        <span id="stat-checked-in-bookings" class="text-success">{{ event_stats.checked_in_bookings }}</span>
+                        / <span id="stat-total-bookings">{{ event_stats.total_bookings }}</span>
+                    </span>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body py-3 d-flex justify-content-between align-items-center">
+                    <span class="small text-muted">Tickets Admitted</span>
+                    <span class="fw-bold fs-5">
+                        <span id="stat-checked-in-tickets" class="text-success">{{ event_stats.checked_in_tickets }}</span>
+                        / <span id="stat-total-tickets">{{ event_stats.total_tickets }}</span>
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endif %}
 
 <div class="row g-4">
     <div class="col-lg-7">
@@ -28,6 +83,20 @@
 
     <div class="col-lg-5">
         <div id="scan-result" class="mb-4 d-none"></div>
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body p-4">
+                <h2 class="h6 mb-2">Upload QR Image</h2>
+                <p class="small text-muted mb-3">
+                    Select a saved booking QR PNG/image to decode and check in without a camera.
+                </p>
+                <div id="qr-file-reader" class="d-none"></div>
+                <input type="file"
+                       id="qr-file-input"
+                       class="form-control"
+                       accept="image/*">
+            </div>
+        </div>
 
         <div class="card border-0 shadow-sm">
             <div class="card-body p-4">

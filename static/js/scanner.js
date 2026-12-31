@@ -10,8 +10,15 @@
     const resultContainer = document.getElementById("scan-result");
     const manualForm = document.getElementById("manual-verify-form");
     const manualInput = document.getElementById("manual-ref-input");
+    const fileInput = document.getElementById("qr-file-input");
     const csrfMeta = document.querySelector('meta[name="csrf-token"]');
     const csrfToken = csrfMeta ? csrfMeta.getAttribute("content") : "";
+    const configEl = document.getElementById("scanner-config");
+    const eventId = configEl && configEl.dataset.eventId ? parseInt(configEl.dataset.eventId, 10) : null;
+    const statCheckedInBookings = document.getElementById("stat-checked-in-bookings");
+    const statTotalBookings = document.getElementById("stat-total-bookings");
+    const statCheckedInTickets = document.getElementById("stat-checked-in-tickets");
+    const statTotalTickets = document.getElementById("stat-total-tickets");
 
     let html5QrCode = null;
     let isRunning = false;
@@ -31,6 +38,7 @@
         const styles = {
             success: { alert: "alert-success", heading: "Valid Ticket — Checked In" },
             already_used: { alert: "alert-warning", heading: "Already Checked In" },
+            wrong_event: { alert: "alert-danger", heading: "Wrong Event Ticket" },
             invalid: { alert: "alert-danger", heading: "Invalid Ticket" },
             error: { alert: "alert-danger", heading: "Verification Error" },
         };
@@ -60,6 +68,13 @@
         `;
         resultContainer.classList.remove("d-none");
 
+        if (data.event_stats) {
+            if (statCheckedInBookings) statCheckedInBookings.textContent = data.event_stats.checked_in_bookings;
+            if (statTotalBookings) statTotalBookings.textContent = data.event_stats.total_bookings;
+            if (statCheckedInTickets) statCheckedInTickets.textContent = data.event_stats.checked_in_tickets;
+            if (statTotalTickets) statTotalTickets.textContent = data.event_stats.total_tickets;
+        }
+
         if (isRunning) {
             nextBtn.classList.remove("d-none");
         }
@@ -75,13 +90,17 @@
         setStatus("Verifying booking reference...");
 
         try {
+            const payload = { booking_ref: bookingRef };
+            if (eventId !== null) {
+                payload.event_id = eventId;
+            }
             const response = await fetch("/admin/verify-qr", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
                     "X-CSRF-Token": csrfToken,
                 },
-                body: JSON.stringify({ booking_ref: bookingRef }),
+                body: JSON.stringify(payload),
             });
 
             const data = await response.json();
@@ -113,6 +132,26 @@
         await verifyBookingRef(decodedText);
     }
 
+    function describeCameraError(err) {
+        const text = String(err && err.message ? err.message : err || "");
+        const name = (err && err.name) || "";
+        const detail = [name, text].filter(Boolean).join(": ");
+
+        if (!window.isSecureContext) {
+            return "Camera is blocked on non-HTTPS addresses. Open this page via http://127.0.0.1:5000, http://localhost:5000, or HTTPS.";
+        }
+        if (name === "NotAllowedError" || /permission|denied/i.test(text)) {
+            return `Camera permission was denied (${detail || "NotAllowedError"}). Check browser site permissions AND your OS camera privacy/Snap settings, then try again.`;
+        }
+        if (name === "NotFoundError" || /no camera|device not found|requested device/i.test(text)) {
+            return `No camera was found on this device (${detail || "NotFoundError"}). Connect/enable a webcam or use manual entry below.`;
+        }
+        if (name === "NotReadableError" || /in use|could not start video/i.test(text)) {
+            return `Camera is already in use by another app or browser tab (${detail || "NotReadableError"}). Close it and try again.`;
+        }
+        return `Unable to start camera (${detail || "unknown error"}). Use manual entry below.`;
+    }
+
     async function startScanner() {
         if (isRunning) {
             return;
@@ -124,18 +163,33 @@
             });
             return;
         }
+        if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            setStatus("Camera unavailable in this browser context.");
+            renderResult({
+                result: "error",
+                message: describeCameraError(new Error("insecure context")),
+            });
+            return;
+        }
 
         resultContainer.classList.add("d-none");
         nextBtn.classList.add("d-none");
         html5QrCode = new Html5Qrcode("qr-reader");
+        const scanConfig = { fps: 10, qrbox: { width: 240, height: 240 } };
 
         try {
             setStatus("Requesting camera permission...");
-            await html5QrCode.start(
-                { facingMode: "environment" },
-                { fps: 10, qrbox: { width: 240, height: 240 } },
-                onScanSuccess
-            );
+            const cameras = await Html5Qrcode.getCameras();
+            if (!cameras || cameras.length === 0) {
+                const err = new Error("No cameras detected");
+                err.name = "NotFoundError";
+                throw err;
+            }
+            // Prefer a rear/back camera on phones; otherwise use the laptop camera
+            const rear = cameras.find((c) => /back|rear|environment/i.test(c.label || ""));
+            const selectedCameraId = rear ? rear.id : cameras[0].id;
+
+            await html5QrCode.start(selectedCameraId, scanConfig, onScanSuccess);
             isRunning = true;
             startBtn.classList.add("d-none");
             stopBtn.classList.remove("d-none");
@@ -144,7 +198,7 @@
             setStatus("Camera unavailable.");
             renderResult({
                 result: "error",
-                message: "Unable to access camera. Allow camera permission (HTTPS or localhost required) or use manual entry below.",
+                message: describeCameraError(err),
             });
         }
     }
@@ -190,4 +244,41 @@
         manualInput.value = "";
         manualInput.focus();
     });
+
+    if (fileInput) {
+        fileInput.addEventListener("change", async function (event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) {
+                return;
+            }
+            if (typeof Html5Qrcode === "undefined") {
+                renderResult({
+                    result: "error",
+                    message: "QR scanner library failed to load. Check internet access or use manual entry below.",
+                });
+                fileInput.value = "";
+                return;
+            }
+
+            setStatus("Reading QR code from image...");
+            const fileScanner = new Html5Qrcode("qr-file-reader");
+            try {
+                const decodedText = await fileScanner.scanFile(file, false);
+                await verifyBookingRef(decodedText);
+            } catch (err) {
+                setStatus("Could not read QR code from image.");
+                renderResult({
+                    result: "invalid",
+                    message: "No valid QR code found in that image. Try a clearer screenshot or manual entry below.",
+                });
+            } finally {
+                try {
+                    fileScanner.clear();
+                } catch (_) {
+                    // Ignore cleanup errors
+                }
+                fileInput.value = "";
+            }
+        });
+    }
 })();

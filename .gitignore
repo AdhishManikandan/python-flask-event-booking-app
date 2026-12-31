@@ -1,5 +1,6 @@
 # Local secrets and environment variables
 .env
+.env.example
 
 # Python virtual environment and cache files
 venv/
@@ -15,3 +16,6 @@ static/qr_codes/*.png
 .vscode/
 .idea/
 .DS_Store
+
+#Agent intrusctions
+AGENTS.md
